@@ -981,6 +981,7 @@ function render(){
   $('prev').hidden = $('next').hidden = $('today').hidden = !nav;
   $('kw').hidden = view !== 'woche' || noCal;
   $('kw').textContent = 'KW ' + kw(cur);
+  $('body').style.touchAction = view === 'woche' && (page === 'kal' || page === 'std') ? 'pan-y pinch-zoom' : '';
   $('title').textContent = page === 'fae' ? (faeSel || 'Fächer') : page === 'dat' ? 'Dateien' : page === 'mod' ? 'Module' : page === 'not' ? 'Noten' : page === 'push' ? 'Mitteilungen' : view === 'liste' ? (page === 'auf' ? 'Aufgaben' : page === 'pru' ? 'Prüfungen' : 'Anstehend')
     : view === 'woche' && narrow ? WD[cur.getDay()] + ', ' + cur.getDate() + '. ' + MN[cur.getMonth()] : MN[cur.getMonth()] + ' ' + cur.getFullYear();
   if (page === 'fae'){ $('body').innerHTML = '<div class="gwrap fwrap">' + vFae('') + '</div>'; wireFae(); } else if (page === 'dat') renderFiles(); else if (page === 'mod') renderMods(); else if (page === 'not') $('body').innerHTML = '<div class="gwrap">' + vNoten() + '</div>'; else if (page === 'push') $('body').innerHTML = '<div class="gwrap pw">' + vPush() + '<h3 class="psh" style="margin-top:28px;font-size:18px">Tablet-Widget</h3>' + widgetHtml() + '</div>'; else if (view === 'woche') renderWeek(); else if (view === 'monat') renderMonth(); else renderList();
@@ -1425,6 +1426,14 @@ function setPage(p){
 }
 function step(dir){ if (view === 'monat') cur = new Date(cur.getFullYear(), cur.getMonth() + dir, 1); else cur = add(cur, dir * (narrow ? 1 : 7)); render(); }
 $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+/* Wischen in der Wochenansicht: nach links = nächste Woche, nach rechts = vorige */
+const swipeOn = () => view === 'woche' && (page === 'kal' || page === 'std');
+let tx0 = null, ty0 = null;
+$('body').addEventListener('touchstart', e => { tx0 = null; if (!swipeOn() || e.touches.length > 1) return; tx0 = e.touches[0].clientX; ty0 = e.touches[0].clientY; }, {passive: true});
+$('body').addEventListener('touchend', e => {
+  if (tx0 == null) return; const dx = e.changedTouches[0].clientX - tx0, dy = e.changedTouches[0].clientY - ty0; tx0 = null;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5){ cur = add(cur, dx < 0 ? 7 : -7); render(); }
+}, {passive: true});
 $('today').onclick = () => { cur = day0(new Date()); render(); };
 $('add').onclick = () => page === 'not' ? openGrade(null) : page === 'mod' ? openMod(null) : page === 'std' ? openLesson(null) : openForm(null);
 $('views').onclick = ev => { const b = ev.target.closest('button'); if (b){ view = b.dataset.v; render(); } };

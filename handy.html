@@ -1460,6 +1460,8 @@ function hashNav(){ if (location.hash === '#noten'){ history.replaceState(null, 
 window.addEventListener('hashchange', hashNav); setTimeout(hashNav, 600);
 function render(){
   heroCap();
+  $('body').style.touchAction = tab === 'woche' ? 'pan-y pinch-zoom' : '';
+  $('body').style.minHeight = tab === 'woche' ? '65vh' : '';
   const v = tab === 'mehr' ? (sub === 'mod' ? vMods() : sub === 'fae' ? vFae('<button class="back" data-mehr="">‹ Mehr</button><h3 class="sh">Fächer</h3>') : sub === 'dat' ? '' : sub === 'std' ? vStd() : sub === 'noten' ? vNoten() : sub === 'push' ? vPush() : sub === 'widget' ? '<button class="back" data-mehr="">‹ Mehr</button><h3 class="sh">Tablet-Widget</h3>' + widgetHtml() : vMehr()) : tab === 'woche' ? vWoche() : tab === 'auf' ? vAuf() : tab === 'pru' ? vPru() : vHeute();
   if (tab === 'mehr' && sub === 'dat'){ renderFiles(); $('body').insertAdjacentHTML('afterbegin', '<button class="back" data-mehr="">‹ Mehr</button>'); }
   else $('body').innerHTML = v;
@@ -1472,10 +1474,10 @@ function jumpToday(){ requestAnimationFrame(() => { const h = document.querySele
 
 /* Wischen in der Wochenansicht */
 let tx0 = null, ty0 = null;
-document.addEventListener('touchstart', e => { if (tab !== 'woche' || !e.target.closest('#body')) return; tx0 = e.touches[0].clientX; ty0 = e.touches[0].clientY; }, {passive: true});
+document.addEventListener('touchstart', e => { tx0 = null; if (tab !== 'woche' || e.touches.length > 1 || !e.target.closest('#body')) return; tx0 = e.touches[0].clientX; ty0 = e.touches[0].clientY; }, {passive: true});
 document.addEventListener('touchend', e => {
   if (tx0 == null) return; const dx = e.changedTouches[0].clientX - tx0, dy = e.changedTouches[0].clientY - ty0; tx0 = null;
-  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5){ cur = add(cur, dx < 0 ? 1 : -1); render(); }
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5){ cur = add(cur, dx < 0 ? 7 : -7); render(); }
 }, {passive: true});
 
 $('fab').onclick = () => tab === 'mehr' && sub === 'noten' ? openGrade(null) : tab === 'mehr' && sub === 'std' ? openLesson(null) : openForm(null, {typ: tab === 'pru' ? 'klausur' : 'aufgabe', datum: ymd(tab === 'woche' ? cur : new Date())});
