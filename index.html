@@ -589,11 +589,23 @@ async function pull(){
     return true;
   } catch(e){ setSync('Server nicht erreichbar · zeige gespeicherten Stand'); return false; }
 }
+// Realtime: Änderungen direkt einarbeiten statt alle Tabellen neu zu laden (nur Stundenplan/Einstellungen/Module laden neu)
+const RT = {entries: [() => entries, v => entries = v, r => normE(r)], files: [() => files, v => files = v, r => r], grades: [() => grades, v => grades = v, r => normG(r)]};
+let rtT = null;
+function applyRt(t, p){
+  const h = RT[t];
+  if (!h || flushing || outbox.length) return schedulePull();
+  const list = h[0](), id = (p.new && p.new.id) || (p.old && p.old.id);
+  if (!id) return schedulePull();
+  if (p.eventType === 'DELETE') h[1](list.filter(x => x.id !== id));
+  else { const i = list.findIndex(x => x.id === id), o = h[2](Object.assign({}, i >= 0 ? list[i] : {}, p.new)); if (i >= 0) list[i] = o; else list.push(o); }
+  clearTimeout(rtT); rtT = setTimeout(() => { saveCache(); render(); if (sel) drawDr(); }, 150);
+}
 function schedulePull(){ clearTimeout(pullTimer); pullTimer = setTimeout(() => { if (!flushing && !outbox.length) pull(); }, 600); }
 function listen(){
   if (channel || !sb) return;
   channel = sb.channel('kp-' + uid);
-  ['entries','modules','files','planner','user_settings','grades'].forEach(t => channel.on('postgres_changes', {event: '*', schema: 'public', table: t}, schedulePull));
+  ['entries','modules','files','planner','user_settings','grades'].forEach(t => channel.on('postgres_changes', {event: '*', schema: 'public', table: t}, p => applyRt(t, p)));
   channel.subscribe();
 }
 
@@ -705,11 +717,16 @@ function drawSun(){
     <div class="lab"><span class="tm2">${hhmm2(now)}</span><span class="gr">${greeting(now)}, ${NAME}</span></div>`;
   $('sun').setAttribute('aria-label', greeting(now) + ', ' + hhmm2(now) + ' Uhr. ' + (day ? 'Sonnenuntergang ' + hhmm2(b) : 'Sonnenaufgang ' + hhmm2(b)) + ' Uhr.');
 }
+// Vorbereitungsstand: verknüpfte Übungen (pruefung_id) zur nächsten Prüfung
+function prepTxt(nx){
+  const u = entries.filter(i => i.pruefung_id === nx.id), d = u.filter(i => i.done).length;
+  return u.length ? ` · ${d}/${u.length} Übungen erledigt` : ' · <b>⚠ noch keine Übung geplant</b>';
+}
 function heroCap(){
   const t = new Date(); drawSun();
   const wk = entries.filter(i => i.typ === 'aufgabe' && !i.done && diff(i.datum) >= 0 && diff(i.datum) < 7).length;
   const nx = entries.filter(i => i.typ === 'klausur' && diff(i.datum) >= 0).sort((a,b) => (a.datum + a.von).localeCompare(b.datum + b.von))[0];
-  $('hcap').innerHTML = `<h2>${WDL[t.getDay()]}, ${t.getDate()}. ${MN[t.getMonth()]}</h2><p><span><b>${wk}</b> offene ${wk === 1 ? 'Aufgabe' : 'Aufgaben'} in den nächsten 7 Tagen</span>${nx ? `<span>Nächste Prüfung: <b>${esc(nx.titel)}</b> ${rel(diff(nx.datum))}</span>` : ''}</p>`;
+  $('hcap').innerHTML = `<h2>${WDL[t.getDay()]}, ${t.getDate()}. ${MN[t.getMonth()]}</h2><p><span><b>${wk}</b> offene ${wk === 1 ? 'Aufgabe' : 'Aufgaben'} in den nächsten 7 Tagen</span>${nx ? `<span>Nächste Prüfung: <b>${esc(nx.titel)}</b> ${rel(diff(nx.datum))}${prepTxt(nx)}</span>` : ''}</p>`;
 }
 
 /* ---------- Tagesschau-Laufband ---------- */

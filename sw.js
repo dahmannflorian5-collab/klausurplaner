@@ -1,5 +1,5 @@
 // Macht den Klausurplaner offline nutzbar: zuerst Netz, sonst der zuletzt gespeicherte Stand.
-const CACHE = 'klausurplaner-shell-v14';
+const CACHE = 'klausurplaner-shell-v15';
 const SHELL = ['./', 'index.html', 'handy.html', 'handy.webmanifest', 'supabase.js', 'config.js', 'manifest.webmanifest', 'icon-k-192.png', 'icon-k-512.png', 'spotify.js'];
 
 self.addEventListener('install', e => {
@@ -11,6 +11,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== location.origin) return; // Supabase-Anfragen nie zwischenspeichern
+  // Feste Dateien (Supabase-Bibliothek, Icons) direkt aus dem Speicher – spart ~220 KB pro Start
+  if (/\/supabase\.js$|\.png$/.test(u.pathname)) { e.respondWith(caches.match(r).then(m => m || fetch(r))); return; }
   e.respondWith(
     fetch(r).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
