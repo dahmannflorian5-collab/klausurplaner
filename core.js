@@ -56,7 +56,8 @@ function saveCache(){ lsw(ck(), JSON.stringify({entries, mods, files, plan, date
 function loadCache(){ const c = lsj(ck(), {}); entries = c.entries || []; mods = c.mods || []; files = c.files || []; plan = c.plan || []; dated = c.dated || []; untisAt = c.untisAt || null; settings = c.settings || {}; grades = c.grades || []; outbox = lsj(ok_(), []); }
 function setSync(t){ $('sync').textContent = t; $('sync').hidden = !t; }
 let tt;
-function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
+// Meldung immer sichtbar: liegt ein Dialog offen, kommt sie in den Dialog (sonst verdeckt der Dialog sie)
+function toast(m){ const t = $('toast'), d = [...document.querySelectorAll('dialog[open]')].pop(), host = d || document.body; if (t.parentNode !== host) host.appendChild(t); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
 
 const normE = r => ({id:r.id, typ:r.typ, titel:r.titel, fach:r.fach || '', art:r.art || '', modul_id:r.modul_id || null, datum:r.datum, von:hm(r.von), bis:hm(r.bis), raum:r.raum || '', thema:r.thema || '', notiz:r.notiz || '', stand:r.stand || 'Nicht begonnen', ergebnis:r.ergebnis || '', done:!!r.done, vorlaeufig:!!r.vorlaeufig, pruefung_id:r.pruefung_id || null});
 const normM = r => ({id:r.id, fach:r.fach, name:r.name, von:r.von, bis:r.bis, status:r.status, leistungen:r.leistungen || []});
