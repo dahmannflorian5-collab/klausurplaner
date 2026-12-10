@@ -38,10 +38,11 @@ Deno.serve(async (req) => {
   if (now.hm >= "17:00") sday = addDays(sday, 1);
   while ([0, 6].includes(wd(sday))) sday = addDays(sday, 1);
 
-  const [ents, pl, grades] = await Promise.all([
+  const [ents, pl, grades, fins] = await Promise.all([
     rest(`entries?select=typ,art,titel,fach,datum,von,done,vorlaeufig&user_id=eq.${uid}&done=is.false&datum=gte.${today}&datum=lte.${addDays(today, 60)}&order=datum,von`),
     rest(`planner?select=plan,dated&user_id=eq.${uid}`),
     rest(`grades?select=fach,art,punkte,gewicht,halbjahr&user_id=eq.${uid}&halbjahr=eq.${encodeURIComponent(hjOf(today))}`),
+    rest(`final_grades?select=fach,punkte&user_id=eq.${uid}&halbjahr=eq.${encodeURIComponent(hjOf(today))}`),
   ]);
   const plan: any[] = Array.isArray(pl?.[0]?.plan) ? pl[0].plan : [];
   const dated: any[] = Array.isArray(pl?.[0]?.dated) ? pl[0].dated : [];
@@ -66,8 +67,10 @@ Deno.serve(async (req) => {
   const ex = (ents || []).filter((e: any) => e.typ === "klausur");
   const tasks = (ents || []).filter((e: any) => e.typ === "aufgabe" && e.datum <= addDays(today, 7));
   const n0 = ex[0];
-  const subj = [...new Set((grades || []).map((g: any) => g.fach))] as string[];
-  const avgs = subj.map((f) => favg((grades || []).filter((g: any) => g.fach === f).map((g: any) => ({ ...g, punkte: +g.punkte })))).filter((x) => x != null) as number[];
+  // Halbjahresnote aus WebUntis (vom Lehrer festgelegt) ersetzt den berechneten Fachschnitt
+  const fin = new Map((Array.isArray(fins) ? fins : []).map((g: any) => [g.fach, +g.punkte]));
+  const subj = [...new Set((Array.isArray(grades) ? grades : []).map((g: any) => g.fach).concat([...fin.keys()]))] as string[];
+  const avgs = subj.map((f) => fin.has(f) ? fin.get(f) : favg((grades || []).filter((g: any) => g.fach === f).map((g: any) => ({ ...g, punkte: +g.punkte })))).filter((x) => x != null) as number[];
   const schnitt = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
   const f1 = (n: number) => n.toFixed(1).replace(".", ",");
 

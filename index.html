@@ -394,20 +394,20 @@ function render(){
 
 /* ---------- Noten ---------- */
 function vNoten(){
-  const hjs = [...new Set(grades.map(g => g.halbjahr).concat([hjOf(ymd(new Date()))]))].sort();
+  const hjs = [...new Set(grades.map(g => g.halbjahr).concat(finals.map(g => g.halbjahr), [hjOf(ymd(new Date()))]))].sort();
   if (!gHj || !hjs.includes(gHj)) gHj = hjOf(ymd(new Date()));
   const list = grades.filter(g => g.halbjahr === gHj);
-  const subs = [...new Set(list.map(g => g.fach))].map(f => [f, avg(list.filter(g => g.fach === f))]).sort((a, b) => b[1] - a[1]);
-  const all = subs.length ? subs.reduce((a, x) => a + x[1], 0) / subs.length : null;
+  const subs = fachSchnitte(gHj).map(x => [x.fach, x.wert, x.calc, x.fin]);
+  const all = gesamt(gHj);
   return `<div class="hjs">${hjs.map(h => `<button data-hj="${h}" aria-pressed="${h === gHj}">${h}</button>`).join('')}</div>
     ${(() => { const k = grades.filter(g => g.konflikt); return k.length ? `<div class="gkbox"><b>⚠ ${k.length === 1 ? 'Eine Note weicht' : k.length + ' Noten weichen'} von WebUntis ab</b>${k.map(g => `<div class="gkr"><span>${esc(g.fach)} · ${esc(g.titel || g.art)} <small>${esc(g.halbjahr)}</small><br>WebUntis: <b>${String(g.untis_punkte).replace('.', ',')} P.</b> · bei dir: <b>${String(g.punkte).replace('.', ',')} P.</b></span><span class="gkb"><button class="btn" data-gres="${g.id}" data-v="untis">WebUntis übernehmen</button><button class="btn" data-gres="${g.id}" data-v="mine">Meine behalten</button></span></div>`).join('')}</div>` : ''; })()}
     <div class="gsum"><div><small>Schnitt ${esc(gHj)}</small><b>${all == null ? '–' : fmtN(all)} <span>Punkte</span></b></div><div><small>Note</small><b>${all == null ? '–' : fmtN(pkt2note(all))}</b></div><div><small>Noten</small><b>${list.length}</b></div></div>
-    ${subs.length ? '<div class="gfs">' + subs.map(([s, a]) => { const gs = list.filter(g => g.fach === s).sort((x, y) => y.datum.localeCompare(x.datum));
-      return `<details class="gf" style="--c:${SUBJ[s] || '#8b95a3'}"><summary><span class="gd"></span><b>${esc(s)}</b><small>${gs.length} ${gs.length === 1 ? 'Note' : 'Noten'}</small><em style="--p:${pcol(a)}">${fmtN(a)}</em></summary>
+    ${subs.length ? '<div class="gfs">' + subs.map(([s, a, calc, fin]) => { const gs = list.filter(g => g.fach === s).sort((x, y) => y.datum.localeCompare(x.datum));
+      return `<details class="gf" style="--c:${SUBJ[s] || '#8b95a3'}"><summary><span class="gd"></span><b>${esc(s)}${fin != null ? ' <i class="gu ghj">Halbjahresnote</i>' : ''}</b><small>${gs.length} ${gs.length === 1 ? 'Note' : 'Noten'}${fin != null && calc != null ? ' · berechnet ' + fmtN(calc) : ''}</small><em style="--p:${pcol(a)}">${fmtN(a)}</em></summary>
         <span class="gbar"><i style="width:${a / 15 * 100}%;background:${pcol(a)}"></i></span>
         ${gs.map(g => `<div class="gn${g.konflikt ? ' gko' : ''}" data-g="${g.id}" role="button" tabindex="0"><span><b>${esc(g.titel || g.art || 'Note')}${g.untis_id ? (g.konflikt ? ' <i class="gu gux">≠ WebUntis ' + String(g.untis_punkte).replace('.', ',') + '</i>' : ' <i class="gu">WebUntis ✓</i>') : ''}</b><small>${[g.art && g.titel ? esc(g.art) : '', /\(Notan\)$/.test(g.titel) ? '' : dshort(g.datum), g.gewicht !== 1 ? String(g.gewicht).replace('.', ',') + '-fach' : ''].filter(Boolean).join(' · ')}</small></span><em style="--p:${pcol(g.punkte)}">${String(g.punkte).replace('.', ',')}</em></div>`).join('')}</details>`; }).join('') + '</div>'
       : '<p class="empty">Noch keine Noten für dieses Halbjahr. Tippe auf +, um deine erste Note einzutragen.</p>'}
-    <p class="hint">Pro Fach zählt die Klausur ein Drittel und die sonstigen Noten zwei Drittel, in den Leistungskursen Wirtschaft und Mathe je die Hälfte – wie in Notan. Der Gesamtschnitt ist der Mittelwert der Fächer. Note = (17 − Punkte) ÷ 3. Noten aus WebUntis werden jeden Morgen automatisch abgeglichen und mit deinen eigenen Einträgen zusammengeführt.</p>`;
+    <p class="hint">Pro Fach zählt die Klausur ein Drittel und die sonstigen Noten zwei Drittel, in den Leistungskursen Wirtschaft und Mathe je die Hälfte – wie in Notan. Hat der Lehrer in WebUntis schon die Halbjahresnote eingetragen, zählt für das Fach diese Note statt des berechneten Schnitts. Der Gesamtschnitt ist der Mittelwert der Fächer. Note = (17 − Punkte) ÷ 3. Noten aus WebUntis werden jeden Morgen automatisch abgeglichen und mit deinen eigenen Einträgen zusammengeführt.</p>`;
 }
 $('gPkt').oninput = gPrev;
 $('gf').onsubmit = ev => {

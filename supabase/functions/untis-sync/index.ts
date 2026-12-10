@@ -9,8 +9,11 @@
 //   UNTIS_SCHOOL  z. B. ibb-ggmbh
 //   UNTIS_USER    dein Untis-Benutzername
 //   UNTIS_SECRET  der Schlüssel aus "Zugriff über Untis Mobile"
-//   CRON_SECRET   frei gewähltes langes Passwort für den 6:45-Zeitplan
+//   CRON_SECRET   frei gewähltes langes Passwort für den Zeitplan
+//   OWNER_UID     (optional) Nutzer-ID des einzigen erlaubten Kontos; sonst gilt OWNER_FALLBACK
 //
+// Sicherheit: Die Funktion arbeitet mit deinen WebUntis-Zugangsdaten. Deshalb darf sie nur
+// von deinem eigenen Konto oder vom Zeitplan aufgerufen werden, nie von anderen Konten.
 // Zusätzlich werden über die REST-Schnittstelle von WebUntis die Stunden der
 // aktuellen und nächsten Woche mit Notizen, Lehrstoff und Hausaufgaben geholt (Spalte planner.dated).
 
@@ -258,6 +261,65 @@ export async function syncGrades(userId: string, rest: any, ug: any[], dry = fal
   return { neu, konf };
 }
 
+// ---------- Halbjahresnoten ----------
+// Die Note, die der Lehrer am Halbjahresende festlegt, steht in WebUntis nicht in der gradeList,
+// sondern pro Unterricht unter grading/lesson -> finalMarks[].assignedMark. Die Unterrichts-IDs
+// kommen aus dem Wochenplan (public/timetable/weekly/data liefert lessonId je Stunde).
+async function lessonIds(s: any, dates: string[]) {
+  const ids = new Map<number, string>();
+  for (const d of dates) {
+    try {
+      const r = await fetch(`${s.base}/WebUntis/api/public/timetable/weekly/data?elementType=5&elementId=${s.personId}&date=${d}&formatId=1`, { headers: { ...s.hdr, Cookie: s.cookie }, redirect: "manual" });
+      if (!r.ok) continue;
+      const data = (await r.json())?.data?.result?.data;
+      if (!data) continue;
+      const subj = new Map((data.elements || []).filter((e: any) => e.type === 3).map((e: any) => [e.id, e.name]));
+      for (const p of data.elementPeriods?.[String(s.personId)] || []) {
+        const su = (p.elements || []).find((e: any) => e.type === 3);
+        if (p.lessonId && su && subj.has(su.id)) ids.set(p.lessonId, subj.get(su.id) as string);
+      }
+    } catch { /* Woche überspringen */ }
+  }
+  return ids;
+}
+
+export async function fetchFinals(s: any, longMap: Record<string, string>) {
+  const now = new Date();
+  const dates = [-21, -14, -7, 0, 7].map((o) => { const d = new Date(now); d.setDate(d.getDate() + o); return isoDay(d); });
+  const ids = await lessonIds(s, dates);
+  const got: any[] = [], empty: any[] = [];
+  for (const [lid, code] of ids) {
+    try {
+      const r = await fetch(`${s.base}/WebUntis/api/classreg/grade/grading/lesson?studentId=${s.personId}&lessonId=${lid}`, { headers: { ...s.hdr, Cookie: s.cookie }, redirect: "manual" });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const fach = subjOf2(j?.data?.lesson?.subjects || code, longMap);
+      for (const f of j?.data?.finalMarks || []) {
+        const sy = f?.schoolyear;
+        if (!sy?.startDate || !/halbjahr/i.test(sy.name || "")) continue;
+        const halbjahr = hjOf(String(sy.startDate).slice(0, 10)), m = f.assignedMark;
+        if (m && m.id > 0 && m.markDisplayValue != null && !isNaN(+m.markDisplayValue)) got.push({ fach, halbjahr, punkte: +m.markDisplayValue, code, untis_lesson_id: lid });
+        else empty.push({ fach, halbjahr });
+      }
+    } catch { /* Unterricht überspringen */ }
+  }
+  // gleiche Fach/Halbjahr-Kombination nur einmal (z. B. zwei Sport-Unterrichte)
+  const uniq = new Map<string, any>();
+  for (const g of got) if (!uniq.has(g.fach + "|" + g.halbjahr)) uniq.set(g.fach + "|" + g.halbjahr, g);
+  const has = new Set(uniq.keys());
+  return { finals: [...uniq.values()], empty: empty.filter((e) => !has.has(e.fach + "|" + e.halbjahr)) };
+}
+
+export async function syncFinals(userId: string, rest: any, res: { finals: any[]; empty: any[] }) {
+  const mine: any[] = await (await rest(`final_grades?select=id,fach,halbjahr,punkte&user_id=eq.${userId}`)).json();
+  const key = (g: any) => g.fach + "|" + g.halbjahr;
+  const old = new Map(mine.map((g) => [key(g), g]));
+  const neu = res.finals.filter((g) => !old.has(key(g)) || +old.get(key(g)).punkte !== g.punkte);
+  if (neu.length) await rest("final_grades?on_conflict=user_id,fach,halbjahr", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(neu.map((g) => ({ user_id: userId, ...g, updated_at: new Date().toISOString() }))) });
+  for (const e of res.empty) { const o = old.get(key(e)); if (o) await rest(`final_grades?id=eq.${o.id}`, { method: "DELETE" }); }
+  return neu;
+}
+
 // ---------- Umwandlung in den Wochenplan der Webseite ----------
 const hhmm = (t: number | string) => { const s = String(t).padStart(4, "0"); return s.slice(0, 2) + ":" + s.slice(2); };
 const toMin = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3);
@@ -323,8 +385,11 @@ export async function fetchPlan(env: Record<string, string | undefined>) {
   for (const w of weeks) for (const l of w.raw) for (const su of l.su || []) if (su?.name) longMap[su.name] = su.longname || su.name;
   let grades: any[] | null = null, grError = "";
   try { grades = await fetchGrades(s, longMap); } catch (e) { grError = String((e as Error).message || e); }
-  return { plan: best.plan, raw: best.raw, week: yyyymmdd(best.from), dated, homework, hwError, grades, grError };
+  let finals: any = null, finError = "";
+  try { finals = await fetchFinals(s, longMap); } catch (e) { finError = String((e as Error).message || e); }
+  return { plan: best.plan, raw: best.raw, week: yyyymmdd(best.from), dated, homework, hwError, grades, grError, finals, finError };
 }
+
 
 // ---------- HTTP ----------
 const CORS = {
@@ -333,11 +398,12 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
-const berlinHour = () => +new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", hour: "2-digit", hour12: false }).format(new Date());
+const OWNER_FALLBACK = "fbcdb676-0eaf-48ca-a730-0d8a0e80edc9";
 
 async function handler(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const env = Deno.env.toObject();
+  const OWNER = env.OWNER_UID || OWNER_FALLBACK;
   const URL_ = env.SUPABASE_URL, SRV = env.SUPABASE_SERVICE_ROLE_KEY, ANON = env.SUPABASE_ANON_KEY;
   const rest = (path: string, init: RequestInit = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { apikey: SRV, Authorization: `Bearer ${SRV}`, "Content-Type": "application/json", ...(init.headers || {}) } });
 
@@ -350,17 +416,14 @@ async function handler(req: Request): Promise<Response> {
   if (cronHeader) {
     if (!env.CRON_SECRET || cronHeader !== env.CRON_SECRET) return json({ ok: false, error: "Nicht erlaubt." }, 401);
     cron = true;
-    if (!body.force && berlinHour() !== 6) return json({ ok: true, skipped: "nicht 6 Uhr in Berlin" });
-    const r = await rest("planner?select=user_id&limit=1");
-    const rows = await r.json();
-    userId = rows?.[0]?.user_id ?? null;
-    if (!userId) return json({ ok: true, skipped: "noch kein Benutzer angelegt" });
+    userId = OWNER;
   } else {
     const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     if (!token) return json({ ok: false, error: "Bitte anmelden." }, 401);
     const u = await fetch(`${URL_}/auth/v1/user`, { headers: { apikey: ANON, Authorization: `Bearer ${token}` } });
     if (!u.ok) return json({ ok: false, error: "Anmeldung ungültig." }, 401);
     userId = (await u.json()).id;
+    if (userId !== OWNER) return json({ ok: false, error: "Nicht erlaubt." }, 403);
   }
 
   const cur = await (await rest(`planner?select=plan,untis_synced_at&user_id=eq.${userId}`)).json();
@@ -370,9 +433,12 @@ async function handler(req: Request): Promise<Response> {
   }
 
   try {
-    const { plan: fresh, raw, week, dated, homework, hwError, grades, grError } = await fetchPlan(env);
-    if (body.gradesDry) return json({ ok: true, grError, dry: grades ? await syncGrades(userId!, rest, grades, true) : null });
-    if (body.debug) return json({ ok: true, week, lessons: raw.slice(0, 5), plan: fresh, dated: (dated || []).slice(0, 8), homework, hwError });
+    const { plan: fresh, raw, week, dated, homework, hwError, grades, grError, finals, finError: finErr } = await fetchPlan(env);
+    let finError = finErr;
+    if (cron && body.finalsDry) return json({ ok: true, finError, finals });
+    // Test- und Diagnosemodi nur mit Cron-Passwort (z. B. Skill "Noten abgleichen"), nie per normalem Login
+    if (cron && body.gradesDry) return json({ ok: true, grError, dry: grades ? await syncGrades(userId!, rest, grades, true) : null });
+    if (cron && body.debug) return json({ ok: true, week, lessons: raw.slice(0, 5), plan: fresh, dated: (dated || []).slice(0, 8), homework, hwError });
     if (!fresh.length) return json({ ok: true, skipped: "WebUntis hat keine Stunden geliefert (Ferien?). Plan bleibt unverändert." });
     const old: any[] = Array.isArray(row?.plan) ? row.plan : [];
     const hadUntis = old.some((p) => p && p.untis);
@@ -405,7 +471,14 @@ async function handler(req: Request): Promise<Response> {
         for (const m of msgs) await fetch(`${URL_}/functions/v1/push`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${ANON}`, "x-cron-secret": env.CRON_SECRET || "" }, body: JSON.stringify({ custom: { uid: userId, ...m } }) }).catch(() => {});
       } catch (e) { gr = { error: String((e as Error).message || e) }; }
     }
-    return json({ ok: true, count: fresh.length, week, syncedAt, plan: merged, dated: dated ?? undefined, homework: hwCount, hwError: hwError || undefined, noten: gr ? { neu: gr.neu?.length ?? 0, konflikte: gr.konf?.length ?? 0, error: gr.error } : undefined, grError: grError || undefined });
+    let fin: any[] = [];
+    if (finals) {
+      try {
+        fin = await syncFinals(userId!, rest, finals);
+        if (fin.length && fin.length <= 6) await fetch(`${URL_}/functions/v1/push`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${ANON}`, "x-cron-secret": env.CRON_SECRET || "" }, body: JSON.stringify({ custom: { uid: userId, title: fin.length === 1 ? "Halbjahresnote in WebUntis" : `${fin.length} Halbjahresnoten in WebUntis`, body: fin.slice(0, 4).map((g: any) => `${g.fach} ${g.halbjahr}: ${String(g.punkte).replace(".", ",")} Punkte`).join("\n"), tag: "noten-halbjahr", url: "./handy.html#noten" } }) }).catch(() => {});
+      } catch (e) { finError = String((e as Error).message || e); }
+    }
+    return json({ ok: true, halbjahresnoten: finals ? finals.finals.length : undefined, finError: finError || undefined, count: fresh.length, week, syncedAt, plan: merged, dated: dated ?? undefined, homework: hwCount, hwError: hwError || undefined, noten: gr ? { neu: gr.neu?.length ?? 0, konflikte: gr.konf?.length ?? 0, error: gr.error } : undefined, grError: grError || undefined });
   } catch (e) {
     return json({ ok: false, error: String((e as Error).message || e) }, 502);
   }

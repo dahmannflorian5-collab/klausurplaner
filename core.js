@@ -43,7 +43,7 @@ const lessonTitle = p => { const s = subjOf(p.fach); return /^tests?$/i.test(p.f
 
 /* ---------- Zustand ---------- */
 let sb = null, uid = null, channel = null, started = false, syncing = false, flushing = false, pullTimer = null;
-let entries = [], mods = [], files = [], plan = [], dated = [], untisAt = null, settings = {}, outbox = [], news = [], grades = [];
+let entries = [], mods = [], files = [], plan = [], dated = [], untisAt = null, settings = {}, outbox = [], news = [], grades = [], finals = [];
 let cur = day0(new Date()), view = 'woche', page = 'kal', sel = null, editId = null, fty = 'aufgabe', editMod = null, editPid = null;
 let typesOn = {stunde:true, klausur:true, aufgabe:true, termin:true};
 const THEMES = ['auto','light','dark'], TL = {auto:'Auto', light:'Hell', dark:'Dunkel'};
@@ -52,8 +52,8 @@ const mq = matchMedia('(max-width:760px)');
 let narrow = mq.matches;
 const ck = () => 'kp2-data-' + uid, ok_ = () => 'kp2-outbox-' + uid;
 
-function saveCache(){ lsw(ck(), JSON.stringify({entries, mods, files, plan, dated, untisAt, settings, grades})); lsw(ok_(), JSON.stringify(outbox)); }
-function loadCache(){ const c = lsj(ck(), {}); entries = c.entries || []; mods = c.mods || []; files = c.files || []; plan = c.plan || []; dated = c.dated || []; untisAt = c.untisAt || null; settings = c.settings || {}; grades = c.grades || []; outbox = lsj(ok_(), []); }
+function saveCache(){ lsw(ck(), JSON.stringify({entries, mods, files, plan, dated, untisAt, settings, grades, finals})); lsw(ok_(), JSON.stringify(outbox)); }
+function loadCache(){ const c = lsj(ck(), {}); entries = c.entries || []; mods = c.mods || []; files = c.files || []; plan = c.plan || []; dated = c.dated || []; untisAt = c.untisAt || null; settings = c.settings || {}; grades = c.grades || []; finals = c.finals || []; outbox = lsj(ok_(), []); }
 function setSync(t){ $('sync').textContent = t; $('sync').hidden = !t; }
 let tt;
 // Meldung immer sichtbar: liegt ein Dialog offen, kommt sie in den Dialog (sonst verdeckt der Dialog sie)
@@ -109,16 +109,17 @@ async function pull(){
   if (!sb || !uid || !navigator.onLine) return false;
   await flush(); if (outbox.length) return false;
   try {
-    const [a, b, c, d, s, g] = await Promise.all([
+    const [a, b, c, d, s, g, fg] = await Promise.all([
       sb.from('entries').select('*'), sb.from('modules').select('*'), sb.from('files').select('*'),
       sb.from('planner').select('plan,dated,untis_synced_at').eq('user_id', uid).maybeSingle(),
       sb.from('user_settings').select('*').eq('user_id', uid).maybeSingle(),
-      sb.from('grades').select('*')
+      sb.from('grades').select('*'),
+      sb.from('final_grades').select('fach,halbjahr,punkte,updated_at')
     ]);
     const err = [a, b, c, d, s].find(r => r.error);
     if (err){ setSync('Server nicht erreichbar · zeige gespeicherten Stand'); return false; }
     if (outbox.length) return false;
-    entries = a.data.map(normE); mods = b.data.map(normM); files = c.data; if (!g.error) grades = g.data.map(normG);
+    entries = a.data.map(normE); mods = b.data.map(normM); files = c.data; if (!g.error) grades = g.data.map(normG); if (!fg.error) finals = fg.data.map(r => ({fach: r.fach, halbjahr: r.halbjahr, punkte: +r.punkte}));
     if (d.data){ plan = Array.isArray(d.data.plan) ? d.data.plan : []; dated = Array.isArray(d.data.dated) ? d.data.dated : []; untisAt = d.data.untis_synced_at; }
     else await sb.from('planner').upsert({user_id: uid}, {onConflict: 'user_id'});
     settings = s.data || {};
@@ -143,7 +144,7 @@ function schedulePull(){ clearTimeout(pullTimer); pullTimer = setTimeout(() => {
 function listen(){
   if (channel || !sb) return;
   channel = sb.channel('kp-' + uid);
-  ['entries','modules','files','planner','user_settings','grades'].forEach(t => channel.on('postgres_changes', {event: '*', schema: 'public', table: t}, p => applyRt(t, p)));
+  ['entries','modules','files','planner','user_settings','grades','final_grades'].forEach(t => channel.on('postgres_changes', {event: '*', schema: 'public', table: t}, p => applyRt(t, p)));
   channel.subscribe();
 }
 
@@ -403,6 +404,11 @@ const LKF = ['VBWL','Mathe']; // Leistungskurse: Klausuren zählen 50 %, sonst 1
 // Leistungskurse: Klausuren zählen 50 %, sonst 1/3
 const mean = list => { const w = list.reduce((s, g) => s + g.gewicht, 0); return w ? list.reduce((s, g) => s + g.punkte * g.gewicht, 0) / w : null; };
 const avg = list => { if (!list.length) return null; const k = mean(list.filter(g => g.art === 'Klausur')), o = mean(list.filter(g => g.art !== 'Klausur')); if (k == null) return o; if (o == null) return k; const wk = LKF.includes(list[0].fach) ? 1 / 2 : 1 / 3; return k * wk + o * (1 - wk); };
+// Halbjahresnote, die der Lehrer in WebUntis festlegt: ersetzt den berechneten Fachschnitt
+const finalOf = (f, hj) => { const x = finals.find(g => g.fach === f && g.halbjahr === hj); return x ? +x.punkte : null; };
+const fachSchnitte = hj => { const l = grades.filter(g => g.halbjahr === hj), fs = [...new Set(l.map(g => g.fach).concat(finals.filter(g => g.halbjahr === hj).map(g => g.fach)))];
+  return fs.map(f => { const calc = avg(l.filter(g => g.fach === f)), fin = finalOf(f, hj); return {fach: f, wert: fin != null ? fin : calc, calc, fin}; }).filter(x => x.wert != null).sort((a, b) => b.wert - a.wert); };
+const gesamt = hj => { const s = fachSchnitte(hj); return s.length ? s.reduce((a, x) => a + x.wert, 0) / s.length : null; };
 const pcol = p => p >= 13 ? '#2f9e44' : p >= 10 ? '#3d9a3d' : p >= 7 ? '#c99a00' : p >= 5 ? '#e08a1f' : '#e5484d';
 let gHj = '', editG = null;
 function openGrade(id, pre){
