@@ -58,6 +58,14 @@ function setSync(t){ $('sync').textContent = t; $('sync').hidden = !t; }
 let tt;
 // Meldung immer sichtbar: liegt ein Dialog offen, kommt sie in den Dialog (sonst verdeckt der Dialog sie)
 function toast(m){ const t = $('toast'), d = [...document.querySelectorAll('dialog[open]')].pop(), host = d || document.body; if (t.parentNode !== host) host.appendChild(t); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
+// Fehlerhaftes Feld rot markieren, hineinspringen und Meldung zeigen; die Markierung verschwindet bei der nächsten Eingabe oder beim Schließen
+function bad(id, m){
+  const el = $(id); toast(m); if (!el) return;
+  const clear = () => el.removeAttribute('aria-invalid');
+  el.setAttribute('aria-invalid', 'true'); el.focus();
+  el.addEventListener('input', clear, {once: true}); el.addEventListener('change', clear, {once: true});
+  const d = el.closest('dialog'); if (d) d.addEventListener('close', clear, {once: true});
+}
 
 const normE = r => ({id:r.id, typ:r.typ, titel:r.titel, fach:r.fach || '', art:r.art || '', modul_id:r.modul_id || null, datum:r.datum, von:hm(r.von), bis:hm(r.bis), raum:r.raum || '', thema:r.thema || '', notiz:r.notiz || '', stand:r.stand || 'Nicht begonnen', ergebnis:r.ergebnis || '', done:!!r.done, vorlaeufig:!!r.vorlaeufig, pruefung_id:r.pruefung_id || null});
 const normM = r => ({id:r.id, fach:r.fach, name:r.name, von:r.von, bis:r.bis, status:r.status, leistungen:r.leistungen || []});
