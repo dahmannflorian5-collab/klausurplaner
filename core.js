@@ -367,7 +367,7 @@ function vFae(back){
   const s = faeSel, c = SUBJ[s] || '#8b95a3', ms = mods.filter(m => m.fach === s).sort((a, b) => a.von.localeCompare(b.von)), gen = filesOf(fachKey(s));
   if (faeMod && !ms.some(m => m.id === faeMod)) faeMod = '';
   const empty = '<p class="note" style="color:var(--mut)">Noch nichts hinterlegt.</p>';
-  return `<button class="back" data-fae="">‹ Alle Fächer</button><div class="fhd" style="--c:${c}"><span class="pill" style="--c:${c}"><i></i>Fach</span><h2>${esc(s)}</h2></div>
+  return `<button class="back" data-fae="">‹ Alle Fächer</button><div class="fhd" style="--c:${c}"><span class="pill" style="--c:${c}"><i></i>Fach</span><h2>${esc(s)}</h2>${s === 'VBWL' ? '<a class="btn pri" href="abitur/" style="margin-top:10px;text-decoration:none">Road to Abitur öffnen ›</a>' : ''}</div>
     <div class="fadd" style="--c:${c}"><h3>Übersicht oder Zusammenfassung hinzufügen</h3>
       <label>Lernbereich / Modul (optional)<select id="faMod"><option value="">Allgemein – ganzes Fach</option>${ms.map(m => `<option value="${m.id}"${m.id === faeMod ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       ${linkForm('fa')}

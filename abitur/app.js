@@ -97,7 +97,7 @@ async function delFile(id){
 function login(msg){
   $('#logout').hidden=true;$('#who').textContent='';
   app.innerHTML=`<div class="login"><div class="panel"><h1 style="font-size:26px">Road to Abitur</h1><p class="lead" style="margin-bottom:14px">Bitte anmelden. Es ist dasselbe Konto wie beim Klausurplaner.</p>
-  <form id="lf"><label class="f" for="em">E-Mail</label><input id="em" type="email" autocomplete="username" required>
+  <form id="lf" method="post" onsubmit="return false"><label class="f" for="em">E-Mail</label><input id="em" type="email" autocomplete="username" required>
   <label class="f" for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password" required>
   <p class="err" id="er">${esc(msg||'')}</p><button class="btn pri" type="submit">Anmelden</button></form></div></div>`;
   $('#lf').onsubmit=async e=>{e.preventDefault();$('#er').textContent='';
@@ -159,7 +159,7 @@ function listHTML(d,L,eigene){
   return `<p style="color:var(--mut);font-size:13px">${f.length} Aufgaben${eg.length?` und ${eg.length} eigene`:''}</p><div class="tasks">${f.map(t=>taskRow(d,t)).join('')}${eg.map(e=>`<a class="task ${e.done?'done':''}" style="--c:${d.lb(e.lb)?.col||'#6a8dff'}" href="${href('f',S.fach,'e',e.id)}"><span class="ck"></span><div><div class="tt">${esc(e.titel||'Eigene Aufgabe')}</div><div class="tm"><span class="pill">eigene</span></div></div><div class="tz">${e.be?e.be+' BE<br>'+dur(e.be):''}</div></a>`).join('')}</div>`;
 }
 async function viewLB(id,n){
-  const d=await loadFach(id);await loadState(id);const l=d.lb(n);if(!l)return viewHome();
+  const d=await loadFach(id);await loadState(id);const l=d.lb(n);if(!l)return await viewHome();
   const s=stats(d,n);
   app.innerHTML=`<div class="crumbs"><a href="#/">Fächer</a> › <a href="${href('f',id)}">${esc(d.name)}</a> › LB ${n}</div>
   <div class="lbhead" style="--c:${l.col}"><div class="ic">LB ${n}</div><div><h1 style="margin:0;font-size:clamp(22px,4vw,32px)">${esc(l.title)}</h1>
@@ -182,7 +182,7 @@ async function viewAlle(id){
   $('#sq').oninput=e=>{F.q=e.target.value;$('#tl').innerHTML=listHTML(d,d.T,S.eigene)};
 }
 async function viewTask(id,tid){
-  const d=await loadFach(id);await loadState(id);const t=d.byId[tid];if(!t)return viewFach(id);
+  const d=await loadFach(id);await loadState(id);const t=d.byId[tid];if(!t)return await viewFach(id);
   const m=d.byId[t.main];const p=pr(t.id);const lbs=d.lbOf(t);const c=(d.lb(lbs[0])||{}).col||'#6a8dff';
   app.innerHTML=`<div class="crumbs"><a href="#/">Fächer</a> › <a href="${href('f',id)}">${esc(d.name)}</a> › ${lbs.map(n=>`<a href="${href('f',id,'lb',n)}">LB ${n}</a>`).join(', ')} › ${esc(t.y)} ${esc(taskLabel(t))}</div>
   <h1 style="font-size:clamp(22px,4vw,32px)">${esc(taskTitle(d,t))}</h1>
@@ -197,7 +197,7 @@ async function viewTask(id,tid){
     let s=+el.dataset.sec;$('#tmb').textContent='Stopp';iv=setInterval(()=>{s--;const a=Math.abs(s);el.textContent=(s<0?'-':'')+Math.floor(a/60)+':'+String(a%60).padStart(2,'0');el.classList.toggle('over',s<0)},1000);window.addEventListener('hashchange',()=>clearInterval(iv),{once:true})};
 }
 async function viewEigene(id,eid){
-  const d=await loadFach(id);await loadState(id);const e=S.eigene.find(x=>x.id===eid);if(!e)return viewFach(id);
+  const d=await loadFach(id);await loadState(id);const e=S.eigene.find(x=>x.id===eid);if(!e)return await viewFach(id);
   app.innerHTML=`<div class="crumbs"><a href="#/">Fächer</a> › <a href="${href('f',id)}">${esc(d.name)}</a> › <a href="${href('f',id,'lb',e.lb)}">LB ${e.lb}</a> › Eigene Aufgabe</div><h1 style="font-size:28px">Eigene Aufgabe</h1>
   <div class="panel"><label class="f">Titel</label><input type="text" data-e="${e.id}" data-fld="titel" value="${esc(e.titel)}"><label class="f">Aufgabentext</label><textarea data-e="${e.id}" data-fld="text">${esc(e.text)}</textarea><label class="f">BE (Punkte)</label><input type="number" min="0" max="90" data-e="${e.id}" data-fld="be" value="${e.be??''}"></div>
   <div class="row"><button class="btn" data-act="eigdone" data-id="${e.id}" type="button">${e.done?'Als offen markieren':'Als gelöst markieren'}</button><button class="btn danger" data-act="eigdel" data-id="${e.id}" type="button">Aufgabe löschen</button></div>
@@ -247,16 +247,16 @@ async function render(){
     FACH=FACH.length?FACH:await getJSON('data/faecher.json');
     if(p[0]==='f'&&p[1]){
       const id=p[1],r=p[2];
-      if(!FACH.find(f=>f.id===id&&f.aktiv))return viewHome();
-      if(!r)return viewFach(id);
-      if(r==='lb')return viewLB(id,+p[3]);
-      if(r==='alle')return viewAlle(id);
-      if(r==='rahmen'){await loadFach(id);return viewRahmen(id)}
-      if(r==='a')return viewTask(id,p[3]);
-      if(r==='e')return viewEigene(id,p[3]);
-      return viewFach(id);
+      if(!FACH.find(f=>f.id===id&&f.aktiv))return await viewHome();
+      if(!r)return await viewFach(id);
+      if(r==='lb')return await viewLB(id,+p[3]);
+      if(r==='alle')return await viewAlle(id);
+      if(r==='rahmen'){await loadFach(id);return await viewRahmen(id)}
+      if(r==='a')return await viewTask(id,p[3]);
+      if(r==='e')return await viewEigene(id,p[3]);
+      return await viewFach(id);
     }
-    return viewHome();
+    return await viewHome();
   }catch(e){console.error(e);app.innerHTML=`<p class="err">Fehler beim Laden: ${esc(e.message||e)}</p>`}
 }
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});
@@ -270,4 +270,5 @@ async function boot(){
   lastKey='';render();
 }
 boot();
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 })();

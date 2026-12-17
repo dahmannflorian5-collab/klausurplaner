@@ -1,5 +1,6 @@
 :root{--bg:#060a18;--panel:rgba(255,255,255,.055);--panel2:rgba(255,255,255,.09);--line:rgba(255,255,255,.12);--ink:#eef1ff;--mut:#98a2c8;--acc:#6a8dff;--ok:#2fd18f;--warn:#ffc23d;--bad:#ff6b6b}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{scroll-behavior:smooth}
 body{margin:0;min-height:100vh;color:var(--ink);background:radial-gradient(1200px 700px at 80% -10%,#2a2470 0,transparent 60%),radial-gradient(900px 600px at -10% 20%,#0f3a6b 0,transparent 55%),var(--bg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background-attachment:fixed}
 .stars{position:fixed;inset:0;pointer-events:none;opacity:.55;background-image:radial-gradient(1.2px 1.2px at 12% 18%,#fff,transparent),radial-gradient(1px 1px at 33% 72%,#cfe,transparent),radial-gradient(1.4px 1.4px at 58% 30%,#fff,transparent),radial-gradient(1px 1px at 76% 64%,#dde,transparent),radial-gradient(1.2px 1.2px at 90% 12%,#fff,transparent),radial-gradient(1px 1px at 22% 90%,#fff,transparent),radial-gradient(1px 1px at 68% 88%,#cde,transparent),radial-gradient(1px 1px at 45% 8%,#fff,transparent)}
@@ -102,3 +103,4 @@ label.f{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 4px}
 .fgrid .card{min-height:190px}
 .soon{position:absolute;right:14px;top:14px;z-index:1}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:560px){.who{display:none}}
