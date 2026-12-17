@@ -17,7 +17,7 @@ a{color:inherit}
 :focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .app{display:grid;grid-template-columns:80px minmax(0,1fr);gap:10px;padding:10px;min-height:100vh}
 .side{background:var(--side);border-radius:14px;color:#a9adb5;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 0;position:sticky;top:10px;height:calc(100vh - 20px);overflow-y:auto;scrollbar-width:none}
-.si{background:none;border:0;display:grid;justify-items:center;gap:2px;font-size:10.5px;font-weight:600;padding:5px 2px;width:70px;border-radius:10px;cursor:pointer;color:inherit;text-decoration:none;flex:none}
+.si{text-align:center;line-height:1.2;background:none;border:0;display:grid;justify-items:center;gap:2px;font-size:10.5px;font-weight:600;padding:5px 2px;width:70px;border-radius:10px;cursor:pointer;color:inherit;text-decoration:none;flex:none}
 .si .ic{width:36px;height:34px;border-radius:10px;display:grid;place-items:center}
 .si svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .si:hover{color:#fff}
