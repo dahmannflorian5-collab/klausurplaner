@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#060a18">
+<meta name="claude:search" content="Road to Abitur: persönliche Lernzentrale für das Abitur 2027 mit Login. Titelseite mit Prüfungsfächern, je Fach Lernbereiche, Themen mit Lernampel, Abi-Aufgaben mit Richtzeit, Notizen und Lösungs-Upload.">
+<title>Road to Abitur</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="stars" aria-hidden="true"></div>
+<header class="top">
+  <a class="brand" href="#/"><span class="orb"></span>Road to Abitur</a>
+  <span class="grow"></span>
+  <span class="who" id="who"></span>
+  <button class="btn ghost" id="logout" type="button" hidden>Abmelden</button>
+</header>
+<main id="app" aria-live="polite"><p class="loading">Lädt …</p></main>
+<div class="toast" id="toast" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
