@@ -31,7 +31,8 @@ const diff = ds => Math.round((pd(ds) - day0(new Date())) / 864e5);
 const rel = n => n === 0 ? 'heute' : n === 1 ? 'morgen' : n === -1 ? 'gestern' : n > 1 ? 'in ' + n + ' Tagen' : 'vor ' + (-n) + ' Tagen';
 const dshort = ds => { const d = pd(ds); return d.getDate() + '. ' + MN[d.getMonth()].slice(0,3) + (MN[d.getMonth()].length > 4 ? '.' : ''); };
 const subjOf = n => { for (const [r, s] of RULES) if (r.test(n || '')) return s; return n || ''; };
-const col = e => e.typ === 'klausur' ? '#e5484d' : e.typ === 'termin' ? '#64748b' : SUBJ[e.fach] || '#8b95a3';
+const isGrau = e => !!e && !!(e.grau || e.optional);
+const col = e => isGrau(e) ? '#9aa0a8' : e.typ === 'klausur' ? '#e5484d' : e.art === 'Ferien' ? '#2f9e6b' : e.typ === 'termin' ? '#64748b' : SUBJ[e.fach] || '#8b95a3';
 const size = b => b > 1e6 ? (b/1e6).toFixed(1).replace('.',',') + ' MB' : Math.max(1, Math.round(b/1e3)) + ' kB';
 const lbl = e => e.typ === 'klausur' ? (e.art || 'Klausur') + (e.fach ? ' · ' + e.fach : '') : e.typ === 'aufgabe' ? (e.art || 'Aufgabe') + (e.fach ? ' · ' + e.fach : '') : e.typ === 'stunde' ? 'Stunde' + (e.kurs ? ' · ' + e.kurs : '') : 'Termin';
 const ls = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch(e){ return d; } };
@@ -43,7 +44,7 @@ const lessonTitle = p => { const s = subjOf(p.fach); return /^tests?$/i.test(p.f
 
 /* ---------- Zustand ---------- */
 let sb = null, uid = null, channel = null, started = false, syncing = false, flushing = false, pullTimer = null;
-let entries = [], mods = [], files = [], plan = [], dated = [], untisAt = null, settings = {}, outbox = [], news = [], grades = [];
+let entries = [], mods = [], files = [], plan = [], dated = [], untisAt = null, settings = {}, outbox = [], news = [], grades = [], finals = [];
 let cur = day0(new Date()), view = 'woche', page = 'kal', sel = null, editId = null, fty = 'aufgabe', editMod = null, editPid = null;
 let typesOn = {stunde:true, klausur:true, aufgabe:true, termin:true};
 const THEMES = ['auto','light','dark'], TL = {auto:'Auto', light:'Hell', dark:'Dunkel'};
@@ -52,8 +53,8 @@ const mq = matchMedia('(max-width:760px)');
 let narrow = mq.matches;
 const ck = () => 'kp2-data-' + uid, ok_ = () => 'kp2-outbox-' + uid;
 
-function saveCache(){ lsw(ck(), JSON.stringify({entries, mods, files, plan, dated, untisAt, settings, grades})); lsw(ok_(), JSON.stringify(outbox)); }
-function loadCache(){ const c = lsj(ck(), {}); entries = c.entries || []; mods = c.mods || []; files = c.files || []; plan = c.plan || []; dated = c.dated || []; untisAt = c.untisAt || null; settings = c.settings || {}; grades = c.grades || []; outbox = lsj(ok_(), []); }
+function saveCache(){ lsw(ck(), JSON.stringify({entries, mods, files, plan, dated, untisAt, settings, grades, finals})); lsw(ok_(), JSON.stringify(outbox)); }
+function loadCache(){ const c = lsj(ck(), {}); entries = c.entries || []; mods = c.mods || []; files = c.files || []; plan = c.plan || []; dated = c.dated || []; untisAt = c.untisAt || null; settings = c.settings || {}; grades = c.grades || []; finals = c.finals || []; outbox = lsj(ok_(), []); }
 function setSync(t){ $('sync').textContent = t; $('sync').hidden = !t; }
 let tt;
 // Meldung immer sichtbar: liegt ein Dialog offen, kommt sie in den Dialog (sonst verdeckt der Dialog sie)
@@ -109,16 +110,17 @@ async function pull(){
   if (!sb || !uid || !navigator.onLine) return false;
   await flush(); if (outbox.length) return false;
   try {
-    const [a, b, c, d, s, g] = await Promise.all([
+    const [a, b, c, d, s, g, fg] = await Promise.all([
       sb.from('entries').select('*'), sb.from('modules').select('*'), sb.from('files').select('*'),
       sb.from('planner').select('plan,dated,untis_synced_at').eq('user_id', uid).maybeSingle(),
       sb.from('user_settings').select('*').eq('user_id', uid).maybeSingle(),
-      sb.from('grades').select('*')
+      sb.from('grades').select('*'),
+      sb.from('final_grades').select('fach,halbjahr,punkte,updated_at')
     ]);
     const err = [a, b, c, d, s].find(r => r.error);
     if (err){ setSync('Server nicht erreichbar · zeige gespeicherten Stand'); return false; }
     if (outbox.length) return false;
-    entries = a.data.map(normE); mods = b.data.map(normM); files = c.data; if (!g.error) grades = g.data.map(normG);
+    entries = a.data.map(normE); mods = b.data.map(normM); files = c.data; if (!g.error) grades = g.data.map(normG); if (!fg.error) finals = fg.data.map(r => ({fach: r.fach, halbjahr: r.halbjahr, punkte: +r.punkte}));
     if (d.data){ plan = Array.isArray(d.data.plan) ? d.data.plan : []; dated = Array.isArray(d.data.dated) ? d.data.dated : []; untisAt = d.data.untis_synced_at; }
     else await sb.from('planner').upsert({user_id: uid}, {onConflict: 'user_id'});
     settings = s.data || {};
@@ -143,7 +145,7 @@ function schedulePull(){ clearTimeout(pullTimer); pullTimer = setTimeout(() => {
 function listen(){
   if (channel || !sb) return;
   channel = sb.channel('kp-' + uid);
-  ['entries','modules','files','planner','user_settings','grades'].forEach(t => channel.on('postgres_changes', {event: '*', schema: 'public', table: t}, p => applyRt(t, p)));
+  ['entries','modules','files','planner','user_settings','grades','final_grades'].forEach(t => channel.on('postgres_changes', {event: '*', schema: 'public', table: t}, p => applyRt(t, p)));
   channel.subscribe();
 }
 
@@ -261,11 +263,33 @@ function clashes(l){
 }
 const infoTxt = l => l.clash.map(c => (c.art || (c.typ === 'aufgabe' ? 'Aufgabe' : 'Prüfung')) + ': ' + c.titel).join(' · ');
 function datedRange(){ if (!dated.length || !untisAt) return null; const m = mon(new Date(untisAt)); return [ymd(m), ymd(add(m, 13))]; }
+/* ---------- Ferien ---------- */
+// Ferien stehen in entries als Termin mit art = 'Ferien'. datum = Starttag, das Ende steht im Titel,
+// z. B. „Weihnachtsferien (23.12.2026 – 02.01.2027)“ oder „Winterferien (08.02. – 19.02.2027)“.
+// Ohne Zeitraum im Titel (z. B. „Ferientag (Brückentag)“) gilt nur der Starttag.
+const FER_RE = /\s*\((\d{1,2})\.(\d{1,2})\.(?:(\d{4}))?\s*[–—-]\s*(\d{1,2})\.(\d{1,2})\.(?:(\d{4}))?\)\s*$/;
+function ferienRanges(){
+  return entries.filter(e => e.art === 'Ferien' && e.datum).map(e => {
+    const t = String(e.titel || ''), m = t.match(FER_RE), start = e.datum;
+    let end = start;
+    if (m){
+      const sy = +start.slice(0, 4);
+      let ey = m[6] ? +m[6] : sy;
+      let cand = ey + '-' + m[5].padStart(2, '0') + '-' + m[4].padStart(2, '0');
+      if (!m[6] && cand < start) cand = (ey + 1) + cand.slice(4); // Jahreswechsel ohne Jahr im Titel
+      if (cand >= start) end = cand;
+    }
+    return {id: e.id, start, end, name: t.replace(FER_RE, '').trim() || 'Ferien', entry: e};
+  });
+}
+const ferienOn = ds => ferienRanges().find(r => ds >= r.start && ds <= r.end) || null;
+
 function lessonsOn(ds){
-  const wd = pd(ds).getDay(), rng = datedRange(), useD = rng && ds >= rng[0] && ds <= rng[1];
-  const tpl = p => ({id:'p' + p.id + '@' + ds, pid:p.id, typ:'stunde', titel:lessonTitle(p), fach:subjOf(p.fach), raw:p.fach, kurs:p.kurs || '', lehrer:p.lehrer || '', datum:ds, von:p.von, bis:p.bis, raum:p.raum && p.raum !== '---' ? p.raum : '', untis:!!p.untis});
+  const wd = pd(ds).getDay(), rng = datedRange(), useD = rng && ds >= rng[0] && ds <= rng[1], frei = !!ferienOn(ds);
+  const tpl = p => ({id:'p' + p.id + '@' + ds, pid:p.id, typ:'stunde', titel:isGrau(p) ? p.fach : lessonTitle(p), fach:subjOf(p.fach), raw:p.fach, kurs:p.kurs || '', lehrer:p.lehrer || '', datum:ds, von:p.von, bis:p.bis, raum:p.raum && p.raum !== '---' ? p.raum : '', untis:!!p.untis, optional:!!p.optional, grau:isGrau(p)});
   const base = useD
     ? dated.filter(x => x.datum === ds && x.von && x.bis).map((x, i) => ({id:'pd' + i + '-' + x.von.replace(':', '') + '@' + ds, typ:'stunde', titel:lessonTitle(x), fach:subjOf(x.fach), raw:x.fach, kurs:x.kurs || '', lehrer:x.lehrer || '', datum:ds, von:x.von, bis:x.bis, raum:x.raum && x.raum !== '---' ? x.raum : '', raumAlt:x.raumAlt || '', untis:true, notiz:x.notiz || '', info:x.info || '', text:x.text || '', vertretung:x.vertretung || '', status:x.status || '', statusDetail:x.statusDetail || ''}))
+    : frei ? [] // Ferien: Wochenvorlage ausblenden (echte WebUntis-Stunden mit Datum bleiben oben erhalten)
     : plan.filter(p => p.untis && p.tag === wd && p.von && p.bis).map(tpl);
   const own = plan.filter(p => !p.untis && (p.datum ? p.datum === ds : p.tag === wd) && p.von && p.bis).map(tpl);
   return base.concat(own).map(l => { l.clash = l.status === 'CANCELLED' ? [] : clashes(l); return l; });
@@ -275,9 +299,12 @@ const linkOf = o => o && LINKS[o.fach];
 const vl = e => e.vorlaeufig ? ' vl' : '';
 const STAT = {CANCELLED:'Entfällt', CHANGED:'Geändert', ADDITIONAL:'Zusatzstunde', SUBSTITUTION:'Vertretung', EXAM:'Prüfung', IRREGULAR:'Geändert'};
 function evOn(ds){
-  const its = entries.filter(i => i.datum === ds && typesOn[i.typ]);
+  const fer = ferienOn(ds);
+  const its = entries.filter(i => i.datum === ds && typesOn[i.typ] && !(fer && i.art === 'Ferien'));
   const les = typesOn.stunde ? lessonsOn(ds) : [];
-  return les.concat(its).sort((a,b) => (a.von || '').localeCompare(b.von || ''));
+  // Banner „Ferien“ an jedem Ferientag; id des echten Eintrags, damit Klick/Bearbeiten wie gewohnt funktioniert
+  const ban = fer ? [Object.assign({}, fer.entry, {datum: ds, titel: fer.name, von: null, bis: null})] : [];
+  return ban.concat(les, its).sort((a,b) => (a.von || '').localeCompare(b.von || ''));
 }
 function getEv(id){
   if (!id) return null;
@@ -403,6 +430,11 @@ const LKF = ['VBWL','Mathe']; // Leistungskurse: Klausuren zählen 50 %, sonst 1
 // Leistungskurse: Klausuren zählen 50 %, sonst 1/3
 const mean = list => { const w = list.reduce((s, g) => s + g.gewicht, 0); return w ? list.reduce((s, g) => s + g.punkte * g.gewicht, 0) / w : null; };
 const avg = list => { if (!list.length) return null; const k = mean(list.filter(g => g.art === 'Klausur')), o = mean(list.filter(g => g.art !== 'Klausur')); if (k == null) return o; if (o == null) return k; const wk = LKF.includes(list[0].fach) ? 1 / 2 : 1 / 3; return k * wk + o * (1 - wk); };
+// Halbjahresnote, die der Lehrer in WebUntis festlegt: ersetzt den berechneten Fachschnitt
+const finalOf = (f, hj) => { const x = finals.find(g => g.fach === f && g.halbjahr === hj); return x ? +x.punkte : null; };
+const fachSchnitte = hj => { const l = grades.filter(g => g.halbjahr === hj), fs = [...new Set(l.map(g => g.fach).concat(finals.filter(g => g.halbjahr === hj).map(g => g.fach)))];
+  return fs.map(f => { const calc = avg(l.filter(g => g.fach === f)), fin = finalOf(f, hj); return {fach: f, wert: fin != null ? fin : calc, calc, fin}; }).filter(x => x.wert != null).sort((a, b) => b.wert - a.wert); };
+const gesamt = hj => { const s = fachSchnitte(hj); return s.length ? s.reduce((a, x) => a + x.wert, 0) / s.length : null; };
 const pcol = p => p >= 13 ? '#2f9e44' : p >= 10 ? '#3d9a3d' : p >= 7 ? '#c99a00' : p >= 5 ? '#e08a1f' : '#e5484d';
 let gHj = '', editG = null;
 function openGrade(id, pre){

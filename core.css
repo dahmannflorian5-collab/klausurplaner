@@ -291,6 +291,7 @@ label.chk input{width:18px;height:18px;margin:0;accent-color:var(--red)}
 .wst{margin:0 0 0 18px;padding:0;line-height:1.65}
 .wst li{margin-bottom:4px}
 .gu{font-style:normal;font-size:10.5px;font-weight:700;color:#2f9e44;background:color-mix(in srgb,#2f9e44 12%,transparent);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle;white-space:nowrap}
+.gu.ghj{color:#1c7ed6;background:color-mix(in srgb,#1c7ed6 12%,transparent)}
 .gu.gux{color:var(--red);background:color-mix(in srgb,var(--red) 12%,transparent)}
 .gko{background:color-mix(in srgb,var(--red) 7%,transparent)}
 .gkbox{border:1.5px solid var(--red);background:color-mix(in srgb,var(--red) 6%,var(--card));border-radius:14px;padding:12px 14px;margin:12px 0}
