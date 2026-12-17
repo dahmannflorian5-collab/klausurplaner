@@ -7,6 +7,7 @@ const $ = id => document.getElementById(id);
 const H = 56, START = 7, HOURS = 13;
 const CLAUDE = 'https://claude.ai/project/01a1ee5f-b344-73e1-b6c3-105888915370';
 const ANW = 'https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=qt0rsct5QUSy5N_CVo4cL3rgETMB10BLpgFf5TwfFoZUM0JPNVNLM1BGWFA0SjZFR1UyNUVRVThKNSQlQCN0PWcu&origin=QRCode';
+const ABI = 'https://dahmannflorian5-collab.github.io/abitur/';
 const NAME = 'Florian';
 const WD = ['So','Mo','Di','Mi','Do','Fr','Sa'], WDL = ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
 const MN = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
@@ -367,7 +368,7 @@ function vFae(back){
   const s = faeSel, c = SUBJ[s] || '#8b95a3', ms = mods.filter(m => m.fach === s).sort((a, b) => a.von.localeCompare(b.von)), gen = filesOf(fachKey(s));
   if (faeMod && !ms.some(m => m.id === faeMod)) faeMod = '';
   const empty = '<p class="note" style="color:var(--mut)">Noch nichts hinterlegt.</p>';
-  return `<button class="back" data-fae="">‹ Alle Fächer</button><div class="fhd" style="--c:${c}"><span class="pill" style="--c:${c}"><i></i>Fach</span><h2>${esc(s)}</h2>${s === 'VBWL' ? '<a class="btn pri" href="abitur/" style="margin-top:10px;text-decoration:none">Road to Abitur öffnen ›</a>' : ''}</div>
+  return `<button class="back" data-fae="">‹ Alle Fächer</button><div class="fhd" style="--c:${c}"><span class="pill" style="--c:${c}"><i></i>Fach</span><h2>${esc(s)}</h2>${s === 'VBWL' ? '<a class="btn pri" href="' + ABI + '#/f/wirtschaft" style="margin-top:10px;text-decoration:none">Road to Abitur öffnen ›</a>' : ''}</div>
     <div class="fadd" style="--c:${c}"><h3>Übersicht oder Zusammenfassung hinzufügen</h3>
       <label>Lernbereich / Modul (optional)<select id="faMod"><option value="">Allgemein – ganzes Fach</option>${ms.map(m => `<option value="${m.id}"${m.id === faeMod ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
       ${linkForm('fa')}

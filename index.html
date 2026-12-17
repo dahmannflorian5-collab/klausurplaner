@@ -215,6 +215,7 @@
 <script src="core.js"></script>
 <script>
 const I = {
+  abi:'<circle cx="12" cy="12" r="7.5"/><path d="M4.5 12h15"/><path d="M12 4.5c2.4 2.2 3.4 4.7 3.4 7.5s-1 5.3-3.4 7.5c-2.4-2.2-3.4-4.7-3.4-7.5s1-5.3 3.4-7.5z"/>',
   music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
   not:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   push:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
@@ -363,6 +364,7 @@ setTimeout(() => { const d = document.getElementById('spdock'); if (d) d.hidden 
 function renderSide(){
   const nav = [['kal','Kalender'],['auf','Aufgaben'],['pru','Prüfungen'],['not','Noten'],['mod','Module'],['fae','Fächer'],['std','Stundenplan'],['dat','Dateien'],['push','Mitteilungen']];
   $('side').innerHTML = '<img class="logo" src="icon-k-192.png" alt="Klausurplaner">' + nav.map(n => `<button class="si" data-p="${n[0]}" aria-current="${page === n[0]}">${ic(n[0])}${n[1]}</button>`).join('') +
+    `<a class="si" href="${ABI}" title="Road to Abitur öffnen">${ic('abi')}Road to Abitur</a>` +
     '<div class="sp"></div><div class="sep"></div>' +
     `<a class="si aw" href="${esc(ANW)}" target="_blank" rel="noopener" title="Anwesenheit eintragen">${ic('anw')}Anwesenheit</a>` +
     `<a class="si cl" href="${CLAUDE}" target="_blank" rel="noopener" title="Mit Claude chatten">${ic('chat')}Claude</a>` +
