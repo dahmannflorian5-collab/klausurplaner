@@ -537,7 +537,7 @@ $('sf').addEventListener('submit', ev => {
   if (o.bis <= o.von){ bad('sBis', '„Bis“ muss nach „Von“ liegen'); return; }
   if ($('sEin').checked){ if (!$('sDat').value) return; o.datum = $('sDat').value; o.tag = pd(o.datum).getDay(); }
   const alt = ymd(add(new Date(), -14)); plan = plan.filter(x => !x.datum || x.untis || x.datum >= alt); // alte einmalige Stunden aufräumen
-  if (editPid){ const i = plan.findIndex(x => String(x.id) === String(editPid)); if (i >= 0) plan[i] = Object.assign({id: plan[i].id}, o); }
+  if (editPid){ const i = plan.findIndex(x => String(x.id) === String(editPid)); if (i >= 0) plan[i] = Object.assign({id: plan[i].id}, plan[i].optional ? {optional: true} : {}, plan[i].grau ? {grau: true} : {}, o); }
   else plan.push(Object.assign({id: 'own-' + uuid().slice(0, 8)}, o));
   queue({k:'plan'}); $('sdlg').close(); closeDr(); render(); toast('Stunde gespeichert');
 });
