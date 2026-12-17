@@ -566,7 +566,7 @@ function vNoten(){
   const hjs = [...new Set(grades.map(g => g.halbjahr).concat(finals.map(g => g.halbjahr), [hjOf(ymd(new Date()))]))].sort();
   if (!gHj || !hjs.includes(gHj)) gHj = hjOf(ymd(new Date()));
   const list = grades.filter(g => g.halbjahr === gHj);
-  const subs = fachSchnitte(gHj).map(x => [x.fach, x.wert, x.calc, x.fin]);
+  const subs = fachSchnitte(gHj).map(x => [x.fach, x.wert, x.calc, x.fin]).sort((p, q) => p[0].localeCompare(q[0], 'de'));
   const all = gesamt(gHj);
   return `<button class="back" data-mehr="">‹ Mehr</button>
     <div class="hjs">${hjs.map(h => `<button data-hj="${h}" aria-pressed="${h === gHj}">${h}</button>`).join('')}</div>

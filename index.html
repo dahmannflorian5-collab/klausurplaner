@@ -399,7 +399,7 @@ function vNoten(){
   const hjs = [...new Set(grades.map(g => g.halbjahr).concat(finals.map(g => g.halbjahr), [hjOf(ymd(new Date()))]))].sort();
   if (!gHj || !hjs.includes(gHj)) gHj = hjOf(ymd(new Date()));
   const list = grades.filter(g => g.halbjahr === gHj);
-  const subs = fachSchnitte(gHj).map(x => [x.fach, x.wert, x.calc, x.fin]);
+  const subs = fachSchnitte(gHj).map(x => [x.fach, x.wert, x.calc, x.fin]).sort((p, q) => p[0].localeCompare(q[0], 'de'));
   const all = gesamt(gHj);
   return `<div class="hjs">${hjs.map(h => `<button data-hj="${h}" aria-pressed="${h === gHj}">${h}</button>`).join('')}</div>
     ${(() => { const k = grades.filter(g => g.konflikt); return k.length ? `<div class="gkbox"><b>⚠ ${k.length === 1 ? 'Eine Note weicht' : k.length + ' Noten weichen'} von WebUntis ab</b>${k.map(g => `<div class="gkr"><span>${esc(g.fach)} · ${esc(g.titel || g.art)} <small>${esc(g.halbjahr)}</small><br>WebUntis: <b>${String(g.untis_punkte).replace('.', ',')} P.</b> · bei dir: <b>${String(g.punkte).replace('.', ',')} P.</b></span><span class="gkb"><button class="btn" data-gres="${g.id}" data-v="untis">WebUntis übernehmen</button><button class="btn" data-gres="${g.id}" data-v="mine">Meine behalten</button></span></div>`).join('')}</div>` : ''; })()}
