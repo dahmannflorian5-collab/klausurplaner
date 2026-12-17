@@ -17,6 +17,19 @@ const diff = (a: string, b: string) => Math.round((new Date(b + "T12:00:00Z").ge
 const wann = (n: number) => n === 0 ? "heute" : n === 1 ? "morgen" : `in ${n} Tagen`;
 const short = (f: string) => String(f || "").replace(/^(Grund|Leistungs)kurs\s+/i, "").replace(/\s+\d+$/, "").replace(/^Volks.*|^Betriebs.*/i, "VBWL");
 const label = (e: any) => { const t = String(e.titel || "").trim(), head = [e.art || (e.typ === "klausur" ? "Klausur" : "Aufgabe"), e.fach].filter(Boolean).join(" "); if (!t || t === e.art) return head; if (e.fach && t.toLowerCase().includes(String(e.fach).toLowerCase())) return t; return head + " – " + t; };
+// Ferien: entries mit art = 'Ferien', datum = Starttag, Ende aus dem Titel, z. B. "Weihnachtsferien (23.12.2026 – 02.01.2027)"
+const FER_RE = /\s*\((\d{1,2})\.(\d{1,2})\.(?:(\d{4}))?\s*[–—-]\s*(\d{1,2})\.(\d{1,2})\.(?:(\d{4}))?\)\s*$/;
+const ferienRanges = (rows: any[]) => rows.filter((e) => e && e.datum).map((e) => {
+  const t = String(e.titel || ""), m = t.match(FER_RE), start = String(e.datum);
+  let end = start;
+  if (m) {
+    const ey = m[6] ? +m[6] : +start.slice(0, 4);
+    let cand = `${ey}-${m[5].padStart(2, "0")}-${m[4].padStart(2, "0")}`;
+    if (!m[6] && cand < start) cand = `${ey + 1}${cand.slice(4)}`;
+    if (cand >= start) end = cand;
+  }
+  return { start, end, name: t.replace(FER_RE, "").trim() || "Ferien" };
+});
 const LKF = ["VBWL", "Mathe"];
 const mean = (l: any[]) => { const w = l.reduce((s, g) => s + +g.gewicht, 0); return w ? l.reduce((s, g) => s + g.punkte * g.gewicht, 0) / w : null; };
 const favg = (l: any[]) => { const k = mean(l.filter((g) => g.art === "Klausur")), o = mean(l.filter((g) => g.art !== "Klausur")); if (k == null) return o; if (o == null) return k; const wk = LKF.includes(l[0].fach) ? 0.5 : 1 / 3; return k * wk + o * (1 - wk); };
@@ -38,22 +51,28 @@ Deno.serve(async (req) => {
   if (now.hm >= "17:00") sday = addDays(sday, 1);
   while ([0, 6].includes(wd(sday))) sday = addDays(sday, 1);
 
-  const [ents, pl, grades, fins] = await Promise.all([
+  const [ents, pl, grades, fins, ferRows] = await Promise.all([
     rest(`entries?select=typ,art,titel,fach,datum,von,done,vorlaeufig&user_id=eq.${uid}&done=is.false&datum=gte.${today}&datum=lte.${addDays(today, 60)}&order=datum,von`),
     rest(`planner?select=plan,dated&user_id=eq.${uid}`),
     rest(`grades?select=fach,art,punkte,gewicht,halbjahr&user_id=eq.${uid}&halbjahr=eq.${encodeURIComponent(hjOf(today))}`),
     rest(`final_grades?select=fach,punkte&user_id=eq.${uid}&halbjahr=eq.${encodeURIComponent(hjOf(today))}`),
+    rest(`entries?select=datum,titel&user_id=eq.${uid}&art=eq.Ferien`),
   ]);
+  const ferien = ferienRanges(Array.isArray(ferRows) ? ferRows : []);
   const plan: any[] = Array.isArray(pl?.[0]?.plan) ? pl[0].plan : [];
   const dated: any[] = Array.isArray(pl?.[0]?.dated) ? pl[0].dated : [];
   const datedDays = new Set(dated.map((d) => d.datum));
+  const fer = ferien.find((r) => sday >= r.start && sday <= r.end) || null;
+  const meins = plan.filter((p) => !p.untis && (p.datum ? p.datum === sday : p.tag === wd(sday))).map((p) => ({ von: p.von, bis: p.bis, fach: short(p.fach), raum: p.raum, aus: false, notiz: "" }));
   let les: any[];
   if (datedDays.has(sday)) {
-    les = dated.filter((d) => d.datum === sday).map((d) => ({ von: d.von, bis: d.bis, fach: short(d.fach), raum: d.raum, aus: d.status === "CANCELLED", notiz: d.notiz }));
+    // echte WebUntis-Stunden mit Datum + eigene Einträge
+    les = dated.filter((d) => d.datum === sday).map((d) => ({ von: d.von, bis: d.bis, fach: short(d.fach), raum: d.raum, aus: d.status === "CANCELLED", notiz: d.notiz })).concat(meins);
+  } else if (fer) {
+    les = meins; // Ferien: Wochenvorlage ausblenden, nur eigene Einträge
   } else {
     les = plan.filter((p) => (p.datum ? p.datum === sday : p.tag === wd(sday))).map((p) => ({ von: p.von, bis: p.bis, fach: short(p.fach), raum: p.raum, aus: false, notiz: "" }));
   }
-  les.push(...plan.filter((p) => !p.untis && (p.datum ? p.datum === sday : p.tag === wd(sday)) && datedDays.has(sday)).map((p) => ({ von: p.von, bis: p.bis, fach: short(p.fach), raum: p.raum, aus: false, notiz: "" })));
   les.sort((a, b) => a.von.localeCompare(b.von));
   les = les.filter((l, i, arr) => arr.findIndex((x) => x.von === l.von && x.fach === l.fach) === i);
   const lines = les.map((l) => `${l.von}  ${l.fach}${l.raum ? " · " + l.raum : ""}${l.aus ? " – fällt aus" : ""}`);
@@ -62,7 +81,8 @@ Deno.serve(async (req) => {
   if (sday === today) {
     const cur = offen.find((l) => l.von <= now.hm && now.hm < l.bis), next = offen.find((l) => l.von > now.hm);
     jetzt = cur ? `Jetzt: ${cur.fach} bis ${cur.bis}` + (next ? ` · danach ${next.fach}` : "") : next ? `Als Nächstes: ${next.fach} um ${next.von}` : offen.length ? "Schule ist aus für heute" : "Heute keine Stunden";
-  } else jetzt = offen.length ? `${dm(sday)}: ${offen.length} Stunden ab ${offen[0].von}` : `${dm(sday)}: frei`;
+  } else jetzt = offen.length ? `${dm(sday)}: ${offen.length} Stunden ab ${offen[0].von}` : `${dm(sday)}: ${fer ? fer.name : "frei"}`;
+  if (fer && !offen.length) jetzt = sday === today ? `${fer.name} bis ${dm(fer.end)}` : `${dm(sday)}: ${fer.name}`;
 
   const ex = (ents || []).filter((e: any) => e.typ === "klausur");
   const tasks = (ents || []).filter((e: any) => e.typ === "aufgabe" && e.datum <= addDays(today, 7));
@@ -76,14 +96,15 @@ Deno.serve(async (req) => {
 
   const pr = n0 ? `Nächste Prüfung: ${label(n0)} · ${wann(diff(today, n0.datum))}` : "Keine Prüfung geplant";
   const fuss = [pr, tasks.length ? "Aufgaben: " + tasks.slice(0, 3).map((e: any) => label(e)).join(", ") : "", schnitt == null ? "" : `Schnitt ${f1(schnitt)} Punkte · Note ${f1((17 - schnitt) / 3)}`].filter(Boolean).join("\n");
-  const alles = [(sday === today ? "Heute, " + dm(today) : dm(sday)) + "\n" + jetzt, lines.length ? lines.join("\n") : "Keine Stunden", fuss].join("\n\n");
+  const alles = [(sday === today ? "Heute, " + dm(today) : dm(sday)) + "\n" + jetzt, lines.length ? lines.join("\n") : fer ? fer.name : "Keine Stunden", fuss].join("\n\n");
   return json({
     ok: true,
     alles,
     stand: now.hm,
     tag: sday === today ? "Heute, " + dm(today) : dm(sday),
     jetzt,
-    heute: lines.length ? lines.join("\n") : "Keine Stunden",
+    heute: lines.length ? lines.join("\n") : fer ? fer.name : "Keine Stunden",
+    ferien: fer ? fer.name : "",
     stunden: les.length,
     pruefung: n0 ? label(n0) : "Keine Prüfung geplant",
     pruefung_wann: n0 ? wann(diff(today, n0.datum)) + (n0.vorlaeufig ? " (vorläufig)" : "") : "",

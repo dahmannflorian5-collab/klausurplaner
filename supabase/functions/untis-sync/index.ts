@@ -443,7 +443,11 @@ async function handler(req: Request): Promise<Response> {
     const old: any[] = Array.isArray(row?.plan) ? row.plan : [];
     const hadUntis = old.some((p) => p && p.untis);
     const manual = hadUntis ? old.filter((p) => p && !p.untis) : [];
-    const merged = [...manual, ...fresh];
+    // Absicherung: liefert WebUntis nur wenige Stunden (z. B. einen Nachschreibetermin in den Ferien),
+    // bleibt die bisherige Wochenvorlage erhalten. dated und Zeitstempel werden trotzdem aktualisiert.
+    const oldUntis = old.filter((p) => p && p.untis);
+    const partial = oldUntis.length >= 6 && fresh.length < oldUntis.length * 0.5;
+    const merged = partial ? old : [...manual, ...fresh];
     const syncedAt = new Date().toISOString();
     const w = await rest("planner?on_conflict=user_id", {
       method: "POST",
@@ -478,7 +482,7 @@ async function handler(req: Request): Promise<Response> {
         if (fin.length && fin.length <= 6) await fetch(`${URL_}/functions/v1/push`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${ANON}`, "x-cron-secret": env.CRON_SECRET || "" }, body: JSON.stringify({ custom: { uid: userId, title: fin.length === 1 ? "Halbjahresnote in WebUntis" : `${fin.length} Halbjahresnoten in WebUntis`, body: fin.slice(0, 4).map((g: any) => `${g.fach} ${g.halbjahr}: ${String(g.punkte).replace(".", ",")} Punkte`).join("\n"), tag: "noten-halbjahr", url: "./handy.html#noten" } }) }).catch(() => {});
       } catch (e) { finError = String((e as Error).message || e); }
     }
-    return json({ ok: true, halbjahresnoten: finals ? finals.finals.length : undefined, finError: finError || undefined, count: fresh.length, week, syncedAt, plan: merged, dated: dated ?? undefined, homework: hwCount, hwError: hwError || undefined, noten: gr ? { neu: gr.neu?.length ?? 0, konflikte: gr.konf?.length ?? 0, error: gr.error } : undefined, grError: grError || undefined });
+    return json({ ok: true, halbjahresnoten: finals ? finals.finals.length : undefined, finError: finError || undefined, count: fresh.length, planKept: partial || undefined, week, syncedAt, plan: merged, dated: dated ?? undefined, homework: hwCount, hwError: hwError || undefined, noten: gr ? { neu: gr.neu?.length ?? 0, konflikte: gr.konf?.length ?? 0, error: gr.error } : undefined, grError: grError || undefined });
   } catch (e) {
     return json({ ok: false, error: String((e as Error).message || e) }, 502);
   }
