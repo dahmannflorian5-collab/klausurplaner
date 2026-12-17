@@ -14,7 +14,7 @@ self.addEventListener('fetch', e => {
   // Feste Dateien (Supabase-Bibliothek, Icons) direkt aus dem Speicher – spart ~220 KB pro Start
   if (/\/supabase\.js$|\.png$/.test(u.pathname)) { e.respondWith(caches.match(r).then(m => m || fetch(r))); return; }
   e.respondWith(
-    fetch(r).then(res => {
+    fetch(r, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
       return res;
     }).catch(() => caches.match(r).then(m => m || caches.match('index.html')))
